@@ -2,46 +2,43 @@ import axios from "axios";
 
 import { storeUser } from "./common/database.js";
 
-interface GitHubUserResponse {
-  login?: string;
-}
-
-interface GitHubAccessTokenResponse {
-  access_token?: string;
-  scope?: string;
-}
+/**
+ * @typedef {object} GitHubUserResponse
+ * @property {string} [login] GitHub login handle.
+ */
 
 /**
- * Given an access token, return the GitHub login (userId) or null if invalid
- *
- * @param accessToken GitHub access token
- * @returns login name or null if invalid access_token
+ * @typedef {object} GitHubAccessTokenResponse
+ * @property {string} [access_token] OAuth access token.
+ * @property {string} [scope] Granted OAuth scopes.
  */
-async function getUserFromToken(accessToken: string): Promise<string | null> {
-  const res = await axios.get<GitHubUserResponse>(
-    "https://api.github.com/user",
-    {
-      headers: {
-        Accept: "application/vnd.github.v3+json",
-        Authorization: `bearer ${accessToken}`,
-      },
+
+/**
+ * Given an access token, return the GitHub login (userId) or null if invalid.
+ *
+ * @param {string} accessToken GitHub access token.
+ * @returns {Promise<string | null>} Login name or null if invalid access_token.
+ */
+async function getUserFromToken(accessToken) {
+  /** @type {import("axios").AxiosResponse<GitHubUserResponse>} */
+  const res = await axios.get("https://api.github.com/user", {
+    headers: {
+      Accept: "application/vnd.github.v3+json",
+      Authorization: `bearer ${accessToken}`,
     },
-  );
+  });
 
   return res.data.login || null;
 }
 
 /**
- * Exchanges OAuth code for access token and returns userId + accessToken
+ * Exchanges OAuth code for access token and returns userId + accessToken.
  *
- * @param code GitHub authentication code from OAuth process
- * @param privateAccess whether private access was requested
- * @returns user_id and access_token of authenticated user, and whether downgrade is needed
+ * @param {string} code GitHub authentication code from OAuth process.
+ * @param {boolean} privateAccess Whether private access was requested.
+ * @returns {Promise<{ userId: string, accessToken: string, needDowngrade: boolean }>} Authenticated user info.
  */
-async function githubAuthenticate(
-  code: string,
-  privateAccess: boolean,
-): Promise<{ userId: string; accessToken: string; needDowngrade: boolean }> {
+async function githubAuthenticate(code, privateAccess) {
   const {
     OAUTH_CLIENT_ID: clientId,
     OAUTH_CLIENT_SECRET: clientSecret,
@@ -62,7 +59,8 @@ async function githubAuthenticate(
   });
 
   try {
-    const res = await axios.post<GitHubAccessTokenResponse>(
+    /** @type {import("axios").AxiosResponse<GitHubAccessTokenResponse>} */
+    const res = await axios.post(
       "https://github.com/login/oauth/access_token",
       params.toString(),
       {
@@ -90,7 +88,7 @@ async function githubAuthenticate(
     }
 
     // if user previously granted private access, then logged in via public flow
-    const needDowngrade = !!body.scope && !privateAccess;
+    const needDowngrade = Boolean(body.scope) && !privateAccess;
 
     console.log("GitHub Authentication", `${Date.now() - start} ms`);
     return { userId, accessToken, needDowngrade };
@@ -106,16 +104,12 @@ async function githubAuthenticate(
 /**
  * Authenticate using the OAuth code and update DB with associated user info.
  *
- * @param code GitHub authentication code from OAuth process
- * @param privateAccess whether private access was requested
- * @param userKey user key to associate with the user
- * @returns user_id of authenticated user and whether downgrade is needed
+ * @param {string} code GitHub authentication code from OAuth process.
+ * @param {boolean} privateAccess Whether private access was requested.
+ * @param {string} userKey User key to associate with the user.
+ * @returns {Promise<{ userId: string, needDowngrade: boolean }>} User ID and downgrade status.
  */
-export async function authenticate(
-  code: string,
-  privateAccess: boolean,
-  userKey: string,
-): Promise<{ userId: string; needDowngrade: boolean }> {
+export async function authenticate(code, privateAccess, userKey) {
   const { userId, accessToken, needDowngrade } = await githubAuthenticate(
     code,
     privateAccess,
